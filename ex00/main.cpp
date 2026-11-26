@@ -1,6 +1,8 @@
 #include "ScalarConverter.hpp"
 
-int main(void)
+int main(int ac, char **av)
 {
-    ScalarConverter::convert("\n");
+    if (ac != 2)
+        return (0);
+    ScalarConverter::convert(av[1]);
 }
