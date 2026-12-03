@@ -24,11 +24,28 @@ ScalarConverter &ScalarConverter::operator=(const ScalarConverter &)
 	return (*this);
 }
 
-void ScalarConverter::convert(std::string str)
+static void FloatToChar(int t, float f)
 {
-	if (str.empty())
-		return ;
-	std::ostringstream saida;
+    if (t < 0 || t > 127)
+		std::cout << "char: " << "impossible" << std::endl;
+    else if ((t >= 0 && t <= 31) || t == 127)
+        std::cout << "char: " << "Non displayable" << std::endl;
+    else
+        std::cout << "char: " << "'" << static_cast<char>(f) << "'" << std::endl;
+}
+
+static void DoubleToChar(int t, double d)
+{
+    if (t < 0 || t > 127)
+		std::cout << "char: " << "impossible" << std::endl;
+    else if ((t >= 0 && t <= 31) || t == 127)
+        std::cout << "char: " << "Non displayable" << std::endl;
+    else
+        std::cout << "char: " << "'" << static_cast<char>(d) << "'" << std::endl;
+}
+
+static bool Treat1Char(std::string str, std::ostringstream &saida)
+{
 	if (str.size() == 1 && isprint(str[0]) && !isdigit(str[0]))
 	{
 		char c = str[0];
@@ -40,15 +57,20 @@ void ScalarConverter::convert(std::string str)
 		saida << "double: " << static_cast<double>(c);
 		std::cout << saida.str() << std::endl;
 		saida.str("");
-		return ;
+		return (true);
 	}
+    return (false);
+}
+
+static bool TreatEspecial(std::string str)
+{
     if (str == "-inf" || str == "-inff")
     {
         std::cout << "char: impossible\n";
         std::cout << "int: impossible\n";
         std::cout << "float: -inff\n";
         std::cout << "double: -inf" << std::endl;
-        return ;
+        return (true);
     }
     if (str == "+inf" || str == "+inff")
     {
@@ -56,7 +78,7 @@ void ScalarConverter::convert(std::string str)
         std::cout << "int: impossible\n";
         std::cout << "float: +inff\n";
         std::cout << "double: +inf" << std::endl;
-        return ;
+        return (true);
     }
     if (str == "nan" || str == "nanf")
     {
@@ -64,9 +86,13 @@ void ScalarConverter::convert(std::string str)
         std::cout << "int: impossible\n";
         std::cout << "float: nanf\n";
         std::cout << "double: nan" << std::endl;
-        return ;
+        return (true);
     }
-	std::istringstream entrada(str);
+    return (false);
+}
+
+static bool TreatInt(std::istringstream &entrada, std::ostringstream &saida)
+{
 	int i;
 	if (entrada >> i && entrada.eof())
 	{
@@ -83,10 +109,31 @@ void ScalarConverter::convert(std::string str)
 		saida << "double: " << static_cast<double>(i);
 		std::cout << saida.str() << std::endl;
 		saida.str("");
-        return ;
+        return (true);
 	}
     entrada.clear();
     entrada.seekg(0);
+    return (false);
+}
+
+static int countDecimal(std::string str)
+{
+    int is = 0;
+    for (std::string::size_type i = 0; i < str.size(); i++)
+    {
+        if (str[i] == '.')
+            is = i + 1;
+    }
+    std::string sub;
+    if (str[str.size() - 1] == 'f')
+        sub = str.substr(is, (str.size() - is - 1));
+    else
+        sub = str.substr(is, (str.size() - is));
+    return (is && !sub.empty() ? sub.size() : 1);
+}
+
+static bool TreatFloat(std::istringstream &entrada, std::ostringstream &saida)
+{
     float f;
     if (entrada >> f)
     {
@@ -96,57 +143,62 @@ void ScalarConverter::convert(std::string str)
             entrada.peek();
             if (r == 'f' && entrada.eof())
             {
-                entrada.seekg(0);
                 int t;
-                float fractional;
-                entrada >> t;
-                if (t < 0 || t > 127)
-		            std::cout << "char: " << "impossible" << std::endl;
-                else if ((t >= 0 && t <= 31) || t == 127)
-                    std::cout << "char: " << "Non displayable" << std::endl;
-                else
-                    std::cout << "char: " << "'" << static_cast<char>(f) << "'" << std::endl;
-                if ((f <= INT_MIN - 1.0) || (f >= INT_MAX + 1.0))
+                bool toInt = false;
+                if ((f > INT_MIN - 1.0) && (f < INT_MAX + 1.0))
+                {
+                    t = static_cast<int>(f);
+                    toInt = true;
+                }
+                if (!toInt)
+                {
+                    std::cout << "char: impossible" << std::endl;
                     std::cout << "int: impossible" << std::endl;
+                }
                 else
-                    std::cout << "int: " << static_cast<int>(f) << std::endl;
-                if (!std::modf(f, &fractional))
-		            saida << std::fixed << std::setprecision(1);
+                {
+                    FloatToChar(t, f);
+                    std::cout << "int: " << t << std::endl;
+                }
+		        saida << std::fixed << std::setprecision(countDecimal(entrada.str()));
                 saida << "float: " << f << 'f';
 		        std::cout << saida.str() << std::endl;
 		        saida.str("");
 		        saida << "double: " << static_cast<double>(f);
 		        std::cout << saida.str() << std::endl;
 		        saida.str("");
-                return ;
+                return (true);
             }
         }
     }
     entrada.clear();
     entrada.seekg(0);
+    return (false);
+}
+
+static bool TreatDouble(std::istringstream &entrada, std::ostringstream &saida)
+{
     double d;
     if (entrada >> d && entrada.eof())
     {
-        entrada.seekg(0);
         int t;
-        float fl;
-        double fractional;
-        entrada >> t;
-	    if (t < 0 || t > 127)
-		    std::cout << "char: " << "impossible" << std::endl;
-        else if ((t >= 0 && t <= 31) || t == 127)
-            std::cout << "char: " << "Non displayable" << std::endl;
+        bool toInt = false;
+	    if ((d > INT_MIN - 1.0) && (d < INT_MAX + 1.0))
+        {
+            t = static_cast<int>(d);
+            toInt = true;
+        }
+        if (!toInt)
+        {
+            std::cout << "char: impossible" << std::endl;
+            std::cout << "int: impossible" << std::endl;
+        }
         else
-            std::cout << "char: " << "'" << static_cast<char>(d) << "'" << std::endl;
-        if ((d <= INT_MIN - 1.0) || (d >= INT_MAX + 1.0))
-                std::cout << "int: impossible" << std::endl;
-            else
-                std::cout << "int: " << static_cast<int>(d) << std::endl;
-        entrada.clear();
-        entrada.seekg(0);
-        entrada >> fl;
-        if (!std::modf(d, &fractional))
-            saida << std::fixed << std::setprecision(1);
+        {
+            DoubleToChar(t, d);
+            std::cout << "int: " << t << std::endl;
+        }
+        saida << std::fixed << std::setprecision(countDecimal(entrada.str()));
         if (d < -FLT_MAX || d > FLT_MAX)
             std::cout << "float: impossible";
         else
@@ -156,31 +208,52 @@ void ScalarConverter::convert(std::string str)
 	    saida << "double: " << d;
 	    std::cout << saida.str() << std::endl;
 	    saida.str("");
-        return ;
+        return (true);
     }
-    const char *s = str.c_str();
-    int it = 0;
-    if (s[0] == '-' || s[0] == '+')
-            it++;
+    return (false);
+}
+
+static bool parsingConversor(std::string str)
+{
     int point = 0;
-    for (; s[it]; it++)
+    int c = 0;
+    std::string::size_type i = 0;
+    if (str[i] == '-' || str[i] == '+')
+        i++;
+    for (; i < str.size(); i++)
     {
-        if ((!isdigit(s[it]) && s[it] != '.'))
+        if (str[i] != '.' && str[i] != 'f' && !isdigit(str[i]))
         {
             std::cout << "Invalid Argument." << std::endl;
-            return ;
+            return (false);
         }
-        if (s[it] == '.')
-        {
-            if (!s[it + 1] || !isdigit(s[it + 1]) || point != 0)
-            {
-                std::cout << "Invalid Argument." << std::endl;
-                return ;
-            }
-            else
-                point++;
-        }
+        if (str[i] == '.')
+            point++;
+        else if (str[i] == 'f')
+            c++;
     }
+    if (point > 1 || c > 1)
+    {
+        std::cout << "Invalid Argument." << std::endl;
+        return (false);
+    }
+    return (true);
+}
+
+void ScalarConverter::convert(std::string str)
+{
+	if (str.empty())
+		return ;
+	std::ostringstream saida;
+    std::istringstream entrada(str);
+    if (Treat1Char(str, saida) || TreatEspecial(str))
+        return ;
+    if (!parsingConversor(str))
+        return ;
+    if (TreatInt(entrada, saida))
+        return ;
+    else if (TreatFloat(entrada, saida) || TreatDouble(entrada, saida))
+        return ;
     std::cout << "char: impossible\n";
     std::cout << "int: impossible\n";
     std::cout << "float: impossible\n";
